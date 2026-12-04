@@ -156,10 +156,10 @@ fewer than two windows fit in the preferred direction."
 
 ;;;###autoload
 (defun other-window-or-split (&optional count)
-  "Select another window COUNT steps forward, splitting if needed.
-COUNT defaults to one.  Negative counts move backward.  Respect
-`other-window' parameters and skip automatic splitting while a
-minibuffer is active."
+  "Move forward by COUNT, splitting if needed.
+COUNT is the number of windows to skip and defaults to one.
+Negative counts move backward.  Respect `other-window' parameters
+and skip automatic splitting while a minibuffer is active."
   (interactive "p")
   (let ((count (or count 1))
         (window (selected-window)))
@@ -180,8 +180,9 @@ minibuffer is active."
 
 ;;;###autoload
 (defun other-window-or-split-previous (&optional count)
-  "Select another window COUNT steps backward, splitting if needed.
-COUNT defaults to one.  Negative counts move forward."
+  "Move backward by COUNT, splitting if needed.
+COUNT is the number of windows to skip and defaults to one.
+Negative counts move forward."
   (interactive "p")
   (other-window-or-split (- (or count 1))))
 
