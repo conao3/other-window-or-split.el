@@ -1,0 +1,5 @@
+(source gnu melpa)
+
+(package
+ (other-window-or-split
+  (recipe . (other-window-or-split :fetcher github :repo "conao3/other-window-or-split.el"))))

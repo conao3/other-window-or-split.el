@@ -1,9 +1,12 @@
-;;; other-window-or-split.el ---                     -*- lexical-binding: t; -*-
+;;; other-window-or-split.el --- Switch windows or split -*- lexical-binding: t; -*-
 
 ;; Copyright (C) 2017 Conao
 
 ;; Author: Conao
-;; Keywords: 
+;; Version: 3.1
+;; Keywords: convenience, frames
+;; Package-Requires: ((emacs "26.1"))
+;; URL: https://github.com/conao3/other-window-or-split.el
 
 ;; This program is free software; you can redistribute it and/or modify
 ;; it under the terms of the GNU General Public License as published by
@@ -20,104 +23,208 @@
 
 ;;; Commentary:
 
-;; (global-set-key (kbd "C-t") 'ws-other-window-or-split)
+;; Bind `other-window-or-split' to switch windows, creating a split
+;; when needed.  Use `other-window-or-split-previous' to go backwards.
 
 ;;; Code:
 
-;; variables
-(defvar ws-split-window-or-split-version 3.1
-  "split-window-or-split version")
+(require 'cl-lib)
 
-(defvar ws-split-window-width-with-em 90
-  "minimam window width with split-window-dwim")
+(defgroup other-window-or-split nil
+  "Switch windows, splitting the selected window as needed."
+  :group 'windows)
 
-(defvar ws-split-window-hight-with-em 50
-  "minimam window hight with split-window-dwim")
+(dolist (alias
+         '((ws-split-window-or-split-version . other-window-or-split-version)
+           (ws-split-window-width-with-em . other-window-or-split-width-threshold)
+           (ws-split-window-hight-with-em . other-window-or-split-height-threshold)))
+  (defvaralias (car alias) (cdr alias)))
 
-;; functions
-(defun ws-split-window-vertically-n (num_wins)
-  (interactive "nsplitnum:")
-  (if (= num_wins 2)
-      (split-window-vertically)
-    (progn
-      (split-window-vertically
-       (- (window-height) (/ (window-height) num_wins)))
-      (ws-split-window-vertically-n (- num_wins 1)))))
+(defvar other-window-or-split-version 3.1
+  "Version of other-window-or-split.")
 
-(defun ws-split-window-horizontally-n (num_wins)
-  (interactive "nsplitnum:")
-  (if (= num_wins 2)
-      (split-window-horizontally)
-    (progn
-      (split-window-horizontally
-       (- (window-width) (/ (window-width) num_wins)))
-      (ws-split-window-horizontally-n (- num_wins 1)))))
+(defcustom other-window-or-split-width-threshold 90
+  "Target body width in columns for each side-by-side window."
+  :type '(restricted-sexp :tag "Positive integer"
+                          :match-alternatives
+                          ((lambda (value) (and (integerp value) (> value 0)))))
+  :group 'other-window-or-split)
 
-(defun ws-enstandard-split-num (split-num)
-  (if (<= 2 split-num)
-      split-num
-    2))
+(defcustom other-window-or-split-height-threshold 50
+  "Target body height in lines for each stacked window."
+  :type '(restricted-sexp :tag "Positive integer"
+                          :match-alternatives
+                          ((lambda (value) (and (integerp value) (> value 0)))))
+  :group 'other-window-or-split)
 
-(defun ws-split-window-dwim ()
+(defun other-window-or-split--capacity (horizontal)
+  "Return how many windows can fit along dimension HORIZONTAL."
+  (let* ((window (selected-window))
+         (minibuffer (minibuffer-window))
+         (size (if horizontal
+                   (min (window-pixel-width) (frame-inner-width))
+                 (min (window-pixel-height)
+                      (- (frame-inner-height)
+                         (if (eq (window-frame minibuffer) (selected-frame))
+                             (window-pixel-height minibuffer)
+                           0)))))
+         (minimum (window-min-size window horizontal nil t))
+         (extra (other-window-or-split--extra-divider horizontal)))
+    (floor (+ size extra) (max (+ minimum extra) 1))))
+
+(defun other-window-or-split--extra-divider (horizontal)
+  "Return the divider size added by a split along HORIZONTAL."
+  (if horizontal
+      (- (frame-right-divider-width) (window-right-divider-width))
+    (- (frame-bottom-divider-width) (window-bottom-divider-width))))
+
+(defun other-window-or-split--split-into (count horizontal)
+  "Split the selected window into COUNT windows along HORIZONTAL."
+  (unless (and (integerp count) (>= count 2))
+    (user-error "Window count must be an integer of at least 2"))
+  (let ((window (selected-window)))
+    (when (or (window-minibuffer-p window)
+              (window-parameter window 'window-side))
+      (user-error "Select a regular window to split"))
+    (when (> count (other-window-or-split--capacity horizontal))
+      (user-error "Window is too small to split into %d windows" count))
+    (let ((configuration (current-window-configuration))
+          (extra (other-window-or-split--extra-divider horizontal))
+          (window-combination-resize nil)
+          (remaining count)
+          completed)
+      (unwind-protect
+          (progn
+            (while (> remaining 1)
+              (let ((size (if horizontal (window-pixel-width window)
+                            (window-pixel-height window))))
+                (setq window (split-window window
+                                           (ceiling (+ size extra) remaining)
+                                           (if horizontal 'right 'below)
+                                           t))
+                (unless (window-live-p window)
+                  (user-error "The selected window cannot be split")))
+              (setq remaining (1- remaining)))
+            (setq completed t)
+            window)
+        (unless completed
+          (set-window-configuration configuration))))))
+
+;;;###autoload
+(defun other-window-or-split-vertically (num-wins)
+  "Split the selected window into NUM-WINS stacked windows."
+  (interactive "nNumber of windows: ")
+  (other-window-or-split--split-into num-wins nil))
+
+;;;###autoload
+(defun other-window-or-split-horizontally (num-wins)
+  "Split the selected window into NUM-WINS side-by-side windows."
+  (interactive "nNumber of windows: ")
+  (other-window-or-split--split-into num-wins t))
+
+(defun other-window-or-split--at-least-two (split-num)
+  "Return SPLIT-NUM with a minimum of two."
+  (max 2 split-num))
+
+;;;###autoload
+(defun other-window-or-split-dwim ()
+  "Split the selected window according to its shape.
+Prefer side-by-side windows when the body is at least twice as wide
+in columns as it is high in lines.  Try the other direction when
+fewer than two windows fit in the preferred direction."
   (interactive)
-    (if (>= (window-body-width) (*(window-body-height) 2))
-      (ws-split-window-horizontally-n
-       (ws-enstandard-split-num (floor (/ (window-body-width) ws-split-window-width-with-em))))
-    (ws-split-window-vertically-n
-     (ws-enstandard-split-num (floor (/ (window-body-height) ws-split-window-hight-with-em))))))
+  (when (or (window-minibuffer-p)
+            (window-parameter nil 'window-side))
+    (user-error "Select a regular window to split"))
+  (let* ((width (window-body-width))
+         (height (window-body-height))
+         (horizontal (>= width (* height 2))))
+    (when (< (other-window-or-split--capacity horizontal) 2)
+      (setq horizontal (not horizontal)))
+    (let* ((capacity (other-window-or-split--capacity horizontal))
+           (threshold (if horizontal other-window-or-split-width-threshold
+                        other-window-or-split-height-threshold)))
+      (when (< capacity 2)
+        (user-error "Window is too small to split"))
+      (unless (and (integerp threshold) (> threshold 0))
+        (user-error "The split threshold must be a positive integer"))
+      (other-window-or-split--split-into
+       (min capacity
+            (other-window-or-split--at-least-two
+             (floor (if horizontal width height) threshold)))
+       horizontal))))
 
-(defun ws-other-window-or-split ()
-  (interactive)
-  (when (one-window-p)
-    (ws-split-window-dwim))
-  (other-window 1))
+;;;###autoload
+(defun other-window-or-split (&optional count)
+  "Select another window COUNT steps forward, splitting if needed.
+COUNT defaults to one.  Negative counts move backward.  Respect
+`other-window' parameters and skip automatic splitting while a
+minibuffer is active."
+  (interactive "p")
+  (let ((count (or count 1))
+        (window (selected-window)))
+    (unless (or (zerop count)
+                (active-minibuffer-window)
+                (window-minibuffer-p window)
+                (window-parameter window 'window-side)
+                (and (not ignore-window-parameters)
+                     (functionp (window-parameter window 'other-window)))
+                (cl-some (lambda (candidate)
+                           (and (not (eq window candidate))
+                                (or ignore-window-parameters
+                                    (not (window-parameter candidate
+                                                           'no-other-window)))))
+                         (window-list nil 'nomini)))
+      (other-window-or-split-dwim))
+    (other-window count)))
 
-(defun ws-previous-other-window-or-split ()
-  (interactive)
-  (when (one-window-p)
-    (split-window-dwim))
-  (other-window -1))
+;;;###autoload
+(defun other-window-or-split-previous (&optional count)
+  "Select another window COUNT steps backward, splitting if needed.
+COUNT defaults to one.  Negative counts move forward."
+  (interactive "p")
+  (other-window-or-split (- (or count 1))))
 
-(defun ws-adjust-windows-size ()
+;;;###autoload
+(defun other-window-or-split-balance ()
+  "Balance the sizes of windows in the selected frame."
   (interactive)
   (balance-windows-area)
   (balance-windows))
 
 ;; http://d.hatena.ne.jp/mooz/20100119/p1
 ;; http://d.hatena.ne.jp/khiker/20100119/window_resize
-(defun ws-window-resizer ()
-  "Control window size and position."
+;;;###autoload
+(defun other-window-or-split-resize ()
+  "Resize the selected window with h, l, k and j.
+The f, b, n and p keys are aliases, respectively.  Run the command
+bound to any other key sequence and exit."
   (interactive)
-  (let ((window-obj (selected-window))
-        (current-width (window-width))
-        (current-height (window-height))
-        (dx (if (= (nth 0 (window-edges)) 0)
-              -1))
-        (dy (if (= (nth 1 (window-edges)) 0) 1
-              -1))
-        action c)
-    (catch 'end-flag
-      (while t
-        (setq action
-              (read-key-sequence-vector (format "size[%dx%d]"
-                                                (window-width)
-                                                (window-height))))
-        (setq c (aref action 0))
-        (cond ((or (= c ?l) (= c ?b))
-               (enlarge-window-horizontally dx))
-              ((or (= c ?h) (= c ?f))
-               (shrink-window-horizontally dx))
-              ((or (= c ?j) (= c ?p))
-               (enlarge-window dy))
-              ((or (= c ?k) (= c ?n))
-               (shrink-window dy))
-              ;; otherwise
-              (t
-               (let ((last-command-char (aref action 0))
-                     (command (key-binding action)))
-                 (when command
-                   (call-interactively command)))
-               (message "Quit")
-               (throw 'end-flag t)))))))
+  (catch 'done
+    (while t
+      (let ((keys (read-key-sequence-vector
+                   (format "size[%dx%d]" (window-width) (window-height)))))
+        (pcase (aref keys 0)
+          ((or ?l ?b) (enlarge-window-horizontally 1))
+          ((or ?h ?f) (shrink-window-horizontally 1))
+          ((or ?j ?p) (enlarge-window 1))
+          ((or ?k ?n) (shrink-window 1))
+          (_ (let ((command (key-binding keys)))
+               (when (commandp command)
+                 (call-interactively command)))
+             (message "Quit")
+             (throw 'done t)))))))
+
+(dolist (alias
+         '((ws-split-window-vertically-n . other-window-or-split-vertically)
+           (ws-split-window-horizontally-n . other-window-or-split-horizontally)
+           (ws-enstandard-split-num . other-window-or-split--at-least-two)
+           (ws-split-window-dwim . other-window-or-split-dwim)
+           (ws-previous-other-window-or-split . other-window-or-split-previous)
+           (ws-other-window-or-split . other-window-or-split)
+           (ws-adjust-windows-size . other-window-or-split-balance)
+           (ws-window-resizer . other-window-or-split-resize)))
+  (defalias (car alias) (cdr alias)))
+
 (provide 'other-window-or-split)
-;;; other-window-or-sprit.el ends here
+;;; other-window-or-split.el ends here

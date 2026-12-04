@@ -1,0 +1,215 @@
+;;; other-window-or-split-tests.el --- Window regression tests -*- lexical-binding: t; -*-
+
+;; This file is part of other-window-or-split and is distributed under
+;; the GNU General Public License, version 3 or (at your option) later.
+
+;;; Commentary:
+
+;; Regression tests for window splitting, selection and resizing.
+
+;;; Code:
+
+(require 'ert)
+(require 'wid-edit)
+(require 'other-window-or-split)
+
+(defmacro ws-test--with-window (&rest body)
+  `(save-window-excursion
+     (delete-other-windows)
+     (switch-to-buffer (get-buffer-create "*ws-test*"))
+     (let ((window-min-width 3)
+           (window-min-height 3)
+           (window-combination-resize nil)
+           (ws-split-window-width-with-em 90)
+           (ws-split-window-hight-with-em 50))
+       ,@body)))
+
+(ert-deftest ws-test-backward-splits-a-single-window ()
+  (ws-test--with-window
+   (let ((original (selected-window)))
+     (ws-previous-other-window-or-split)
+     (should (= (length (window-list nil 'nomini)) 2))
+     (should (eq (selected-window) (previous-window original 'nomini))))))
+
+(ert-deftest ws-test-navigation-prefixes ()
+  (ws-test--with-window
+   (ws-split-window-vertically-n 3)
+   (let* ((first (selected-window))
+          (second (next-window first 'nomini))
+          (third (next-window second 'nomini)))
+     (let ((current-prefix-arg 2))
+       (call-interactively #'ws-other-window-or-split))
+     (should (eq (selected-window) third))
+     (ws-other-window-or-split -1)
+     (should (eq (selected-window) second))
+     (ws-previous-other-window-or-split -2)
+     (should (eq (selected-window) first))
+     (let ((current-prefix-arg 2))
+       (call-interactively #'ws-previous-other-window-or-split))
+     (should (eq (selected-window) second))
+     (should (= (length (window-list nil 'nomini)) 3)))))
+
+(ert-deftest ws-test-zero-prefix-does-not-split ()
+  (ws-test--with-window
+   (let ((original (selected-window)))
+     (ws-other-window-or-split 0)
+     (ws-previous-other-window-or-split 0)
+     (should (eq (selected-window) original))
+     (should (one-window-p t)))))
+
+(ert-deftest ws-test-split-width-threshold ()
+  (dolist (offset '(0 1))
+    (ws-test--with-window
+     (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 60))
+               ((symbol-function 'window-body-height) (lambda (&rest _) 30)))
+       (let ((ws-split-window-width-with-em (+ 20 offset)))
+         (ws-split-window-dwim)
+         (should (= (length (window-list nil 'nomini)) (- 3 offset)))
+         (should (window-combined-p nil t)))))))
+
+(ert-deftest ws-test-split-height-threshold ()
+  (dolist (offset '(0 1))
+    (ws-test--with-window
+     (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 59))
+               ((symbol-function 'window-body-height) (lambda (&rest _) 30)))
+       (let ((ws-split-window-hight-with-em (+ 10 offset)))
+         (ws-split-window-dwim)
+         (should (= (length (window-list nil 'nomini)) (- 3 offset)))
+         (should (window-combined-p)))))))
+
+(ert-deftest ws-test-split-falls-back-for-fixed-width-window ()
+  (ws-test--with-window
+   (let ((window-size-fixed 'width))
+     (cl-letf (((symbol-function 'window-body-height) (lambda (&rest _) 5)))
+       (ws-split-window-dwim)))
+   (should (window-combined-p))
+   (should (= (length (window-list nil 'nomini)) 2))))
+
+(ert-deftest ws-test-split-impossible-preserves-layout ()
+  (ws-test--with-window
+   (let ((window-min-width (window-total-width))
+         (window-min-height (window-total-height))
+         (original (selected-window)))
+     (should-error (ws-other-window-or-split) :type 'user-error)
+     (should (eq (selected-window) original))
+     (should (one-window-p t)))))
+
+(ert-deftest ws-test-extreme-frame-resize-preserves-layout ()
+  (ws-test--with-window
+   (cl-letf (((symbol-function 'frame-inner-width) (lambda (&rest _) 5))
+             ((symbol-function 'frame-inner-height) (lambda (&rest _) 6)))
+     (should-error (ws-split-window-dwim) :type 'user-error))
+   (should (one-window-p t))))
+
+(ert-deftest ws-test-caps-automatic-count-at-window-minimum ()
+  (ws-test--with-window
+   (let ((window-min-height (/ (window-total-height) 3))
+         (ws-split-window-hight-with-em 1))
+     (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 10)))
+       (ws-split-window-dwim))
+     (should (= (length (window-list nil 'nomini)) 3))
+     (dolist (window (window-list nil 'nomini))
+       (should (>= (window-total-height window) window-min-height))))))
+
+(ert-deftest ws-test-explicit-invalid-counts-preserve-layout ()
+  (ws-test--with-window
+   (dolist (split '(ws-split-window-vertically-n ws-split-window-horizontally-n))
+     (dolist (count '(0 1 -2 2.5 100000))
+       (should-error (funcall split count) :type 'user-error)))
+   (should (one-window-p t))))
+
+(ert-deftest ws-test-partial-split-rolls-back ()
+  (ws-test--with-window
+   (let ((original (symbol-function 'split-window))
+         (calls 0))
+     (cl-letf (((symbol-function 'split-window)
+                (lambda (&rest args)
+                  (if (= (cl-incf calls) 2)
+                      (error "Split interrupted")
+                    (apply original args)))))
+       (should-error (ws-split-window-vertically-n 3))
+       (should (= calls 2))))
+   (should (one-window-p t))))
+
+(ert-deftest ws-test-side-window-participation ()
+  (ws-test--with-window
+   (let* ((main (selected-window))
+          (side (display-buffer-in-side-window
+                 (get-buffer-create "*ws-side*")
+                 '((side . bottom)))))
+     (ws-other-window-or-split)
+     (should (eq (selected-window) side))
+     (should-error (ws-split-window-dwim) :type 'user-error)
+     (set-window-parameter side 'no-other-window t)
+     (select-window main)
+     (ws-other-window-or-split)
+     (should (= (length (window-list nil 'nomini)) 3))
+     (should (eq (window-parameter side 'window-side) 'bottom))
+     (should-not (eq (selected-window) side)))))
+
+(ert-deftest ws-test-dedicated-window-remains-dedicated ()
+  (ws-test--with-window
+   (let ((original (selected-window))
+         (buffer (current-buffer)))
+     (set-window-dedicated-p original t)
+     (ws-other-window-or-split)
+     (should-not (eq (selected-window) original))
+     (should (eq (window-buffer original) buffer))
+     (should (window-dedicated-p original))
+     (should-not (window-dedicated-p (selected-window))))))
+
+(ert-deftest ws-test-active-minibuffer-suppresses-auto-split ()
+  (ws-test--with-window
+   (cl-letf (((symbol-function 'active-minibuffer-window) #'minibuffer-window))
+     (ws-other-window-or-split)
+     (ws-previous-other-window-or-split))
+   (should (one-window-p t))))
+
+(ert-deftest ws-test-other-window-override-is-honored ()
+  (ws-test--with-window
+   (let (received)
+     (unwind-protect
+         (progn
+           (set-window-parameter nil 'other-window
+                                 (lambda (count _) (setq received count)))
+           (ws-previous-other-window-or-split 2)
+           (should (= received -2))
+           (should (one-window-p t)))
+       (set-window-parameter nil 'other-window nil)))))
+
+(ert-deftest ws-test-positive-thresholds-and-reload ()
+  (dolist (option '(other-window-or-split-width-threshold
+                    other-window-or-split-height-threshold))
+    (let ((widget (widget-convert (get option 'custom-type))))
+      (should (widget-apply widget :match 1))
+      (dolist (value '(0 -1 1.5 "20"))
+        (should-not (widget-apply widget :match value)))))
+  (ws-test--with-window
+   (let ((ws-split-window-width-with-em 24)
+         (ws-split-window-hight-with-em 17))
+     (load (locate-library "other-window-or-split.el" t) nil t)
+     (should (= ws-split-window-width-with-em 24))
+     (should (= ws-split-window-hight-with-em 17))
+     (ws-previous-other-window-or-split)
+     (should (> (length (window-list nil 'nomini)) 1))))
+  (ws-test--with-window
+   (let ((ws-split-window-width-with-em 0)
+         (ws-split-window-hight-with-em 0))
+     (should-error (ws-split-window-dwim) :type 'user-error)
+     (should (one-window-p t)))))
+
+(ert-deftest ws-test-resize-right-window-and-exit-with-symbolic-key ()
+  (ws-test--with-window
+   (select-window (split-window-right))
+   (let ((width (window-total-width))
+         (keys '([?l] [f5]))
+         called)
+     (cl-letf (((symbol-function 'read-key-sequence-vector)
+                (lambda (&rest _) (pop keys)))
+               ((symbol-function 'key-binding)
+                (lambda (&rest _) (lambda () (interactive) (setq called t)))))
+       (ws-window-resizer))
+     (should called)
+     (should (= (window-total-width) (1+ width))))))
+
+;;; other-window-or-split-tests.el ends here

@@ -4,17 +4,19 @@
 
 * Overview
 
-*other-window-or-split* is an Emacs package that provides intelligent window management. It automatically splits the frame when switching windows if only one window exists, making navigation seamless and efficient.
+*other-window-or-split* is an Emacs package that provides intelligent window management. When there is no other window to visit, the command splits the selected window and moves to the new one.
 
 [[./image/split.gif]]
 
 * Features
 
-- *other-window-or-split* - Switch to another window, automatically splitting if needed
-- *previous-other-window-or-split* - Same as above, but in reverse direction
-- *split-window-dwim* - Intelligently split based on frame dimensions (horizontal for wide frames, vertical for tall frames)
-- *adjust-windows-size* - Balance all window sizes
-- *window-resizer* - Interactive window resizing with keyboard controls
+- ~other-window-or-split~ and ~other-window-or-split-previous~ move forward and backward. A numeric prefix sets the number of steps, a negative prefix reverses direction, and zero leaves the layout alone.
+- ~other-window-or-split-dwim~ places windows side by side when the selected window's body is at least twice as wide in columns as it is high in lines. Otherwise it stacks them. It tries the other direction if the preferred split cannot fit.
+- ~other-window-or-split-balance~ balances window sizes. ~other-window-or-split-resize~ resizes the selected window with the keyboard.
+
+Navigation follows Emacs' window order, including side and dedicated windows that can be selected by ~other-window~. Automatic splitting pauses while the minibuffer is active. If the selected window is too small to split, the layout stays in place and Emacs reports an error.
+
+The original ~ws-~ commands and settings still work.
 
 * Installation
 
@@ -22,7 +24,7 @@
 
 #+begin_src emacs-lisp
 (use-package other-window-or-split
-  :init (el-get-bundle conao/other-window-or-split)
+  :init (el-get-bundle conao3/other-window-or-split.el)
   :bind* (("C-t"   . ws-other-window-or-split)
           ("C-S-t" . ws-previous-other-window-or-split)
           ("M-t"   . ws-split-window-dwim)
@@ -53,10 +55,12 @@ Clone this repository and add it to your load-path:
 
 ** Custom Variables
 
-| Variable                           | Default | Description                                      |
-|------------------------------------+---------+--------------------------------------------------|
-| ~ws-split-window-width-with-em~    |      90 | Minimum width threshold for horizontal splitting |
-| ~ws-split-window-hight-with-em~    |      50 | Minimum height threshold for vertical splitting  |
+| Variable                               | Default | Target                       |
+|----------------------------------------+---------+------------------------------|
+| ~other-window-or-split-width-threshold~  |      90 | Columns per side-by-side window |
+| ~other-window-or-split-height-threshold~ |      50 | Lines per stacked window        |
+
+Set each threshold to a positive integer. The thresholds guide the number of windows, with a minimum of two when a split fits.
 
 ** Window Resizer Keybindings
 
