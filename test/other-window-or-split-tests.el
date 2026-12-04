@@ -111,6 +111,19 @@
      (dolist (window (window-list nil 'nomini))
        (should (>= (window-total-height window) window-min-height))))))
 
+(ert-deftest ws-test-divider-fits-within-configured-window-minimum ()
+  (dolist (count '(2 3))
+    (ws-test--with-window
+     (let* ((width (window-pixel-width))
+            (window-min-width (/ width count)))
+       (cl-letf (((symbol-function 'other-window-or-split--extra-divider)
+                  (lambda (_) (max 1 (/ width (* 2 count))))))
+         (ws-split-window-horizontally-n count))
+       (should (window-combined-p nil t))
+       (should (= (length (window-list nil 'nomini)) count))
+       (dolist (window (window-list nil 'nomini))
+         (should (>= (window-pixel-width window) window-min-width)))))))
+
 (ert-deftest ws-test-explicit-invalid-counts-preserve-layout ()
   (ws-test--with-window
    (dolist (split '(ws-split-window-vertically-n ws-split-window-horizontally-n))

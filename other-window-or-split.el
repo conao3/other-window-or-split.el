@@ -59,8 +59,7 @@
 
 (defun other-window-or-split--capacity (horizontal)
   "Return how many windows can fit along dimension HORIZONTAL."
-  (let* ((window (selected-window))
-         (minibuffer (minibuffer-window))
+  (let* ((minibuffer (minibuffer-window))
          (size (if horizontal
                    (min (window-pixel-width) (frame-inner-width))
                  (min (window-pixel-height)
@@ -68,15 +67,28 @@
                          (if (eq (window-frame minibuffer) (selected-frame))
                              (window-pixel-height minibuffer)
                            0)))))
-         (minimum (window-min-size window horizontal nil t))
-         (extra (other-window-or-split--extra-divider horizontal)))
-    (floor (+ size extra) (max (+ minimum extra) 1))))
+         (minima (other-window-or-split--split-minima horizontal)))
+    (if (< size (car minima))
+        0
+      (1+ (floor (- size (car minima)) (max (cdr minima) 1))))))
 
 (defun other-window-or-split--extra-divider (horizontal)
   "Return the divider size added by a split along HORIZONTAL."
   (if horizontal
       (- (frame-right-divider-width) (window-right-divider-width))
     (- (frame-bottom-divider-width) (window-bottom-divider-width))))
+
+(defun other-window-or-split--split-minima (horizontal)
+  "Return the minimum sizes with and without an added divider.
+The car is the minimum for the remaining window along HORIZONTAL.
+The cdr is the minimum for each window that gains a divider."
+  (let* ((window-resize-pixelwise t)
+         (minimum (window-min-size nil horizontal nil t))
+         (extra (other-window-or-split--extra-divider horizontal)))
+    (cons minimum
+          (if (zerop extra)
+              minimum
+            (max minimum (+ extra (window-min-size nil horizontal t t)))))))
 
 (defun other-window-or-split--split-into (count horizontal)
   "Split the selected window into COUNT windows along HORIZONTAL."
@@ -89,19 +101,24 @@
     (when (> count (other-window-or-split--capacity horizontal))
       (user-error "Window is too small to split into %d windows" count))
     (let ((configuration (current-window-configuration))
+          (minima (other-window-or-split--split-minima horizontal))
           (extra (other-window-or-split--extra-divider horizontal))
+          (unit (if window-resize-pixelwise 1 (frame-char-size window horizontal)))
           (window-combination-resize nil)
+          (window-resize-pixelwise t)
           (remaining count)
           completed)
       (unwind-protect
           (progn
             (while (> remaining 1)
-              (let ((size (if horizontal (window-pixel-width window)
-                            (window-pixel-height window))))
-                (setq window (split-window window
-                                           (ceiling (+ size extra) remaining)
-                                           (if horizontal 'right 'below)
-                                           t))
+              (let* ((size (if horizontal (window-pixel-width window)
+                             (window-pixel-height window)))
+                     (reserve (+ (car minima) (* (- remaining 2) (cdr minima))))
+                     (balanced (* unit (round (ceiling (+ size extra) remaining)
+                                              unit)))
+                     (split-size (min (- size reserve) (max (cdr minima) balanced))))
+                (setq window (split-window window split-size
+                                           (if horizontal 'right 'below) t))
                 (unless (window-live-p window)
                   (user-error "The selected window cannot be split")))
               (setq remaining (1- remaining)))
