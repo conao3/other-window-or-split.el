@@ -18,7 +18,7 @@
      (delete-other-windows)
      (switch-to-buffer (get-buffer-create "*ws-test*"))
      (let ((window-min-width 3)
-           (window-min-height 3)
+           (window-min-height 2)
            (window-combination-resize nil)
            (ws-split-window-width-with-em 90)
            (ws-split-window-hight-with-em 50))
@@ -97,17 +97,17 @@
 (ert-deftest ws-test-extreme-frame-resize-preserves-layout ()
   (ws-test--with-window
    (cl-letf (((symbol-function 'frame-inner-width) (lambda (&rest _) 5))
-             ((symbol-function 'frame-inner-height) (lambda (&rest _) 6)))
+             ((symbol-function 'frame-inner-height) (lambda (&rest _) 4)))
      (should-error (ws-split-window-dwim) :type 'user-error))
    (should (one-window-p t))))
 
 (ert-deftest ws-test-caps-automatic-count-at-window-minimum ()
   (ws-test--with-window
-   (let ((window-min-height (/ (window-total-height) 3))
+   (let ((window-min-height (1+ (/ (window-total-height) 3)))
          (ws-split-window-hight-with-em 1))
      (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 10)))
        (ws-split-window-dwim))
-     (should (= (length (window-list nil 'nomini)) 3))
+     (should (= (length (window-list nil 'nomini)) 2))
      (dolist (window (window-list nil 'nomini))
        (should (>= (window-total-height window) window-min-height))))))
 

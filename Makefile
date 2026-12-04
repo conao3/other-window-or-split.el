@@ -10,8 +10,7 @@ lint:
 	EMACS="$(EMACS)" keg lint
 
 test: build
-	$(EMACS) -Q --batch --eval '(set-frame-size nil 80 24)' \
-		-L . -l test/other-window-or-split-tests.el \
+	$(EMACS) -Q --batch -L . -l test/other-window-or-split-tests.el \
 		-f ert-run-tests-batch-and-exit
 
 check: lint
