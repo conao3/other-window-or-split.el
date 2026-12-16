@@ -57,6 +57,17 @@
                           ((lambda (value) (and (integerp value) (> value 0)))))
   :group 'other-window-or-split)
 
+(defcustom other-window-or-split-preferred-direction 'auto
+  "Preferred direction for automatic splits.
+Use `auto' to match the window's shape, `horizontal' for
+side-by-side windows, or `vertical' for stacked windows.
+If fewer than two windows fit in the preferred direction, try the
+other direction."
+  :type '(choice (const :tag "Match the window shape" auto)
+                 (const :tag "Side by side" horizontal)
+                 (const :tag "Stacked" vertical))
+  :group 'other-window-or-split)
+
 (defun other-window-or-split--capacity (horizontal)
   "Return how many windows can fit along dimension HORIZONTAL."
   (let* ((minibuffer (minibuffer-window))
@@ -145,17 +156,25 @@ The cdr is the minimum for each window that gains a divider."
 
 ;;;###autoload
 (defun other-window-or-split-dwim ()
-  "Split the selected window according to its shape.
-Prefer side-by-side windows when the body is at least twice as wide
-in columns as it is high in lines.  Try the other direction when
-fewer than two windows fit in the preferred direction."
+  "Split the selected window in the preferred direction.
+By default, prefer side-by-side windows when the body is at least
+twice as wide in columns as it is high in lines.  Customize
+`other-window-or-split-preferred-direction' to prefer one direction
+regardless of shape.  Try the other direction when fewer than two
+windows fit in the preferred direction."
   (interactive)
   (when (or (window-minibuffer-p)
             (window-parameter nil 'window-side))
     (user-error "Select a regular window to split"))
   (let* ((width (window-body-width))
          (height (window-body-height))
-         (horizontal (>= width (* height 2))))
+         (horizontal
+          (pcase other-window-or-split-preferred-direction
+            ('auto (>= width (* height 2)))
+            ('horizontal t)
+            ('vertical nil)
+            (_ (user-error
+                "Split direction must be auto, horizontal or vertical")))))
     (when (< (other-window-or-split--capacity horizontal) 2)
       (setq horizontal (not horizontal)))
     (let* ((capacity (other-window-or-split--capacity horizontal))
@@ -171,14 +190,20 @@ fewer than two windows fit in the preferred direction."
              (floor (if horizontal width height) threshold)))
        horizontal))))
 
+(defun other-window-or-split--navigation-count (count)
+  "Return integer COUNT, defaulting to one."
+  (cond ((null count) 1)
+        ((integerp count) count)
+        (t (user-error "Window navigation count must be an integer"))))
+
 ;;;###autoload
 (defun other-window-or-split (&optional count)
   "Move forward by COUNT, splitting if needed.
-COUNT is the number of windows to skip and defaults to one.
+COUNT is an integer number of windows to skip and defaults to one.
 Negative counts move backward.  Respect `other-window' parameters
 and skip automatic splitting while a minibuffer is active."
   (interactive "p")
-  (let ((count (or count 1))
+  (let ((count (other-window-or-split--navigation-count count))
         (window (selected-window)))
     (unless (or (zerop count)
                 (active-minibuffer-window)
@@ -198,10 +223,10 @@ and skip automatic splitting while a minibuffer is active."
 ;;;###autoload
 (defun other-window-or-split-previous (&optional count)
   "Move backward by COUNT, splitting if needed.
-COUNT is the number of windows to skip and defaults to one.
+COUNT is an integer number of windows to skip and defaults to one.
 Negative counts move forward."
   (interactive "p")
-  (other-window-or-split (- (or count 1))))
+  (other-window-or-split (- (other-window-or-split--navigation-count count))))
 
 ;;;###autoload
 (defun other-window-or-split-balance ()
@@ -213,23 +238,32 @@ Negative counts move forward."
 ;; http://d.hatena.ne.jp/mooz/20100119/p1
 ;; http://d.hatena.ne.jp/khiker/20100119/window_resize
 ;;;###autoload
-(defun other-window-or-split-resize ()
+(defun other-window-or-split-resize (&optional step)
   "Resize the selected window with h, l, k and j.
-The f, b, n and p keys are aliases, respectively.  Run the command
-bound to any other key sequence and exit."
-  (interactive)
+The f, b, n and p keys are aliases, respectively.  Each press moves
+the boundary by STEP columns or lines.  STEP defaults to one and
+must be a positive integer.  Interactively, use the numeric prefix
+argument for STEP.  Any other key sequence exits after running its
+binding, if it has one."
+  (interactive "p")
+  (setq step (or step 1))
+  (unless (and (integerp step) (> step 0))
+    (user-error "Resize step must be a positive integer"))
   (catch 'done
     (while t
       (let ((keys (read-key-sequence-vector
                    (format "size[%dx%d]" (window-width) (window-height)))))
-        (pcase (aref keys 0)
-          ((or ?l ?b) (enlarge-window-horizontally 1))
-          ((or ?h ?f) (shrink-window-horizontally 1))
-          ((or ?j ?p) (enlarge-window 1))
-          ((or ?k ?n) (shrink-window 1))
-          (_ (let ((command (key-binding keys)))
+        (pcase (and (= (length keys) 1) (aref keys 0))
+          ((or ?l ?b) (enlarge-window-horizontally step))
+          ((or ?h ?f) (shrink-window-horizontally step))
+          ((or ?j ?p) (enlarge-window step))
+          ((or ?k ?n) (shrink-window step))
+          (_ (let ((command (and (> (length keys) 0) (key-binding keys))))
                (when (commandp command)
-                 (call-interactively command)))
+                 ;; Preserve the prefix the exit command used to receive.
+                 (let ((prefix-arg current-prefix-arg)
+                       (current-prefix-arg current-prefix-arg))
+                   (command-execute command nil keys))))
              (message "Quit")
              (throw 'done t)))))))
 

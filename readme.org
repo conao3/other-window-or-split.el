@@ -11,7 +11,11 @@
 * Features
 
 - ~other-window-or-split~ and ~other-window-or-split-previous~ move forward and backward. A numeric prefix sets the number of steps, a negative prefix reverses direction, and zero leaves the layout alone.
-- ~other-window-or-split-dwim~ places windows side by side when the selected window's body is at least twice as wide in columns as it is high in lines. Otherwise it stacks them. It tries the other direction if the preferred split cannot fit.
+- By default, ~other-window-or-split-dwim~ places windows side by side when
+  the selected window's body is at least twice as wide in columns as it is
+  high in lines. Otherwise it stacks them. You can set a preferred
+  direction, and the command still tries the other direction if the
+  preferred split cannot fit.
 - ~other-window-or-split-balance~ balances window sizes. ~other-window-or-split-resize~ resizes the selected window with the keyboard.
 
 Navigation follows Emacs' window order, including side and dedicated windows that can be selected by ~other-window~. Automatic splitting pauses while the minibuffer is active. If the selected window is too small to split, the layout stays in place and Emacs reports an error.
@@ -62,6 +66,15 @@ Clone this repository and add it to your load-path:
 
 Set each threshold to a positive integer. The thresholds guide the number of windows, with a minimum of two when a split fits.
 
+Set ~other-window-or-split-preferred-direction~ to ~horizontal~ for
+side-by-side windows or ~vertical~ for stacked windows. The default, ~auto~,
+chooses based on the selected window's shape. This affects automatic
+splits, not the commands that explicitly split in one direction.
+
+#+begin_src emacs-lisp
+(setq other-window-or-split-preferred-direction 'horizontal)
+#+end_src
+
 ** Window Resizer Keybindings
 
 When using ~ws-window-resizer~, the following keys are available:
@@ -72,7 +85,14 @@ When using ~ws-window-resizer~, the following keys are available:
 | l / b | Enlarge horizontally      |
 | k / n | Shrink vertically         |
 | j / p | Enlarge vertically        |
-| Other | Execute bound command and exit |
+| Other | Run binding and exit       |
+
+Each resize key moves the boundary by one column or line. Give
+~other-window-or-split-resize~ (or ~ws-window-resizer~) a positive numeric
+prefix to change the step for the session. For example,
+~M-3 M-x other-window-or-split-resize~ makes each resize key move three
+columns or lines. Multi-key bindings and keyboard macros run as exit
+commands; only single-key bindings in the table resize the window.
 
 * License
 

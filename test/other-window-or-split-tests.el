@@ -14,12 +14,14 @@
 (require 'other-window-or-split)
 
 (defmacro ws-test--with-window (&rest body)
+  "Run BODY from a single-window layout with known test settings."
   `(save-window-excursion
      (delete-other-windows)
      (switch-to-buffer (get-buffer-create "*ws-test*"))
      (let ((window-min-width 3)
            (window-min-height 2)
            (window-combination-resize nil)
+           (other-window-or-split-preferred-direction 'auto)
            (ws-split-window-width-with-em 90)
            (ws-split-window-hight-with-em 50))
        ,@body)))
@@ -57,6 +59,13 @@
      (should (eq (selected-window) original))
      (should (one-window-p t)))))
 
+(ert-deftest ws-test-invalid-navigation-counts-do-not-split ()
+  (ws-test--with-window
+   (dolist (command '(other-window-or-split other-window-or-split-previous))
+     (dolist (count '(0.0 1.5 -2.5 "2" (4)))
+       (should-error (funcall command count) :type 'user-error))
+     (should (one-window-p t)))))
+
 (ert-deftest ws-test-split-width-threshold ()
   (dolist (offset '(0 1))
     (ws-test--with-window
@@ -84,6 +93,37 @@
        (ws-split-window-dwim)))
    (should (window-combined-p))
    (should (= (length (window-list nil 'nomini)) 2))))
+
+(ert-deftest ws-test-preferred-split-direction-overrides-shape ()
+  (dolist (direction '(horizontal vertical))
+    (ws-test--with-window
+     (let ((other-window-or-split-preferred-direction direction)
+           (horizontal (eq direction 'horizontal))
+           (original (selected-window)))
+       (cl-letf (((symbol-function 'window-body-width)
+                  (lambda (&rest _) (if horizontal 20 60)))
+                 ((symbol-function 'window-body-height)
+                  (lambda (&rest _) 20)))
+         (other-window-or-split))
+       (should-not (eq (selected-window) original))
+       (should (window-combined-p nil horizontal))
+       (should (= (length (window-list nil 'nomini)) 2))))))
+
+(ert-deftest ws-test-preferred-split-direction-falls-back ()
+  (dolist (direction '(horizontal vertical))
+    (ws-test--with-window
+     (let* ((other-window-or-split-preferred-direction direction)
+            (horizontal (eq direction 'horizontal))
+            (window-size-fixed (if horizontal 'width 'height)))
+       (other-window-or-split-dwim)
+       (should (window-combined-p nil (not horizontal)))
+       (should (= (length (window-list nil 'nomini)) 2))))))
+
+(ert-deftest ws-test-invalid-preferred-direction-preserves-layout ()
+  (ws-test--with-window
+   (let ((other-window-or-split-preferred-direction 'diagonal))
+     (should-error (other-window-or-split-dwim) :type 'user-error)
+     (should (one-window-p t)))))
 
 (ert-deftest ws-test-split-impossible-preserves-layout ()
   (ws-test--with-window
@@ -224,5 +264,50 @@
        (ws-window-resizer))
      (should called)
      (should (= (window-total-width) (1+ width))))))
+
+(ert-deftest ws-test-resize-uses-numeric-prefix-for-each-step ()
+  (ws-test--with-window
+   (select-window (split-window-right))
+   (let ((width (window-total-width))
+         (keys '([?l] [?b] [f5]))
+         (current-prefix-arg 3))
+     (cl-letf (((symbol-function 'read-key-sequence-vector)
+                (lambda (&rest _) (pop keys))))
+       (call-interactively #'ws-window-resizer))
+     (should (= (window-total-width) (+ width 6))))))
+
+(ert-deftest ws-test-invalid-resize-steps-reject-before-reading-a-key ()
+  (ws-test--with-window
+   (cl-letf (((symbol-function 'read-key-sequence-vector)
+              (lambda (&rest _) (ert-fail "Read a key with an invalid step"))))
+     (dolist (step '(0 -2 2.5 "2"))
+       (should-error (other-window-or-split-resize step) :type 'user-error)))))
+
+(ert-deftest ws-test-resize-dispatches-complete-multikey-bindings ()
+  (ws-test--with-window
+   (select-window (split-window-right))
+   (let ((width (window-total-width))
+         (keys '([?h ?x] [f5]))
+         dispatched)
+     (cl-letf (((symbol-function 'read-key-sequence-vector)
+                (lambda (&rest _) (pop keys)))
+               ((symbol-function 'key-binding)
+                (lambda (sequence &rest _)
+                  (lambda () (interactive) (setq dispatched sequence)))))
+       (ws-window-resizer))
+     (should (equal dispatched [?h ?x]))
+     (should (= (window-total-width) width)))))
+
+(ert-deftest ws-test-resize-exit-can-execute-keyboard-macros ()
+  (ws-test--with-window
+   (with-temp-buffer
+     (switch-to-buffer (current-buffer))
+     (let ((map (make-sparse-keymap)))
+       (define-key map [f5] "z")
+       (use-local-map map))
+     (cl-letf (((symbol-function 'read-key-sequence-vector)
+                (lambda (&rest _) [f5])))
+       (ws-window-resizer))
+     (should (equal (buffer-string) "z")))))
 
 ;;; other-window-or-split-tests.el ends here
