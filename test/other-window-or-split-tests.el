@@ -200,6 +200,21 @@
      (should (eq (window-parameter side 'window-side) 'bottom))
      (should-not (eq (selected-window) side)))))
 
+(ert-deftest ws-test-navigation-with-ignored-window-parameters ()
+  (ws-test--with-window
+   (let ((original (selected-window))
+         (other (split-window-below))
+         (ignore-window-parameters t))
+     (set-window-parameter other 'no-other-window t)
+     ;; Whether this window is reachable depends on the Emacs version.
+     (other-window 1)
+     (let ((reachable (eq (selected-window) other)))
+       (select-window original)
+       (other-window-or-split)
+       (should-not (eq (selected-window) original))
+       (should (eq (eq (selected-window) other) reachable))
+       (should (= (length (window-list nil 'nomini)) (if reachable 2 3)))))))
+
 (ert-deftest ws-test-dedicated-window-remains-dedicated ()
   (ws-test--with-window
    (let ((original (selected-window))

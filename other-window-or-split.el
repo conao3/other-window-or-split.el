@@ -213,9 +213,10 @@ and skip automatic splitting while a minibuffer is active."
                      (functionp (window-parameter window 'other-window)))
                 (cl-some (lambda (candidate)
                            (and (not (eq window candidate))
-                                (or ignore-window-parameters
-                                    (not (window-parameter candidate
-                                                           'no-other-window)))))
+                                (not (if (fboundp 'window-no-other-p)
+                                         (window-no-other-p candidate)
+                                       (window-parameter candidate
+                                                         'no-other-window)))))
                          (window-list nil 'nomini)))
       (other-window-or-split-dwim))
     (other-window count)))
