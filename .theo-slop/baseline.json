@@ -1,0 +1,37 @@
+{
+  "base": "564b5d8dd38bee3060d3e56407cb1b62ba83c3a6",
+  "environment": "Codex Cloud, Debian 13 amd64, GNU Emacs 27.1 (Debian 27.1+1-3.1+deb11u5)",
+  "command": "make test",
+  "timing": "Sequential wall seconds via Python perf_counter_ns, including byte compilation and fresh batch ERT processes",
+  "wall_seconds": [
+    0.187534788,
+    0.147484694,
+    0.150050291,
+    0.151862453,
+    0.140815821,
+    0.139941053,
+    0.129273965,
+    0.194382249,
+    0.133412905,
+    0.139300725
+  ],
+  "median_seconds": 0.1441502575,
+  "runs": 10,
+  "exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "tests_per_run": 27,
+  "passed": 270,
+  "unexpected": 0,
+  "skipped": 0,
+  "observed_flakes": []
+}

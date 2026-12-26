@@ -1,0 +1,35 @@
+Feature and customization group: other-window-or-split
+
+Interactive commands (Emacs Lisp argument lists)
+other-window-or-split (&optional count)
+other-window-or-split-previous (&optional count)
+other-window-or-split-dwim ()
+other-window-or-split-vertically (num-wins)
+other-window-or-split-horizontally (num-wins)
+other-window-or-split-balance ()
+other-window-or-split-resize (&optional step)
+
+User options (defaults)
+other-window-or-split-width-threshold 90
+other-window-or-split-height-threshold 50
+other-window-or-split-preferred-direction auto (choices: auto horizontal vertical)
+
+Variable
+other-window-or-split-version 3.1
+
+Command aliases
+ws-split-window-vertically-n -> other-window-or-split-vertically
+ws-split-window-horizontally-n -> other-window-or-split-horizontally
+ws-split-window-dwim -> other-window-or-split-dwim
+ws-previous-other-window-or-split -> other-window-or-split-previous
+ws-other-window-or-split -> other-window-or-split
+ws-adjust-windows-size -> other-window-or-split-balance
+ws-window-resizer -> other-window-or-split-resize
+
+Noninteractive function alias
+ws-enstandard-split-num (split-num) -> other-window-or-split--at-least-two
+
+Variable aliases
+ws-split-window-or-split-version -> other-window-or-split-version
+ws-split-window-width-with-em -> other-window-or-split-width-threshold
+ws-split-window-hight-with-em -> other-window-or-split-height-threshold

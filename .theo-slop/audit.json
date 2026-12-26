@@ -1,0 +1,39 @@
+{
+  "stage": 1,
+  "scope": [
+    "other-window-or-split.el",
+    "test/other-window-or-split-tests.el"
+  ],
+  "findings": [
+    {
+      "id": "S1",
+      "file": "other-window-or-split.el",
+      "lines": "48-57",
+      "category": "duplicated logic",
+      "detail": "Both threshold options repeat the same restricted-sexp widget and positive integer predicate. A shared widget type could keep their validation aligned. Preserve both option names and their separate defaults."
+    },
+    {
+      "id": "S2",
+      "file": "other-window-or-split.el",
+      "lines": "81,98,112-116,178-190",
+      "category": "duplicated logic",
+      "detail": "When the preferred direction fits, DWIM computes its capacity twice before calling the explicit split helper. Tracing one default split in Emacs 27.1 counted three capacity, four minima and five divider calls. Reuse the first capacity in DWIM only if the direction stays the same. Keep independent checks for explicit callers. The benchmark shows no qualifying speedup."
+    },
+    {
+      "id": "S3",
+      "file": "other-window-or-split.el",
+      "lines": "193-196,206,230",
+      "category": "duplicated logic",
+      "detail": "Backward navigation validates count before negation and the forward command validates the resulting integer again. A shared internal navigation function accepting validated integers could avoid this repetition. Preserve user-error for invalid inputs before arithmetic and keep both interactive entry points."
+    }
+  ],
+  "tests_recommended_for_removal": [],
+  "no_findings": [
+    "tests that cannot fail",
+    "redundant wrappers",
+    "comments repeating code",
+    "dead legacy paths",
+    "fixed sleeps",
+    "confirmed bugs"
+  ]
+}
