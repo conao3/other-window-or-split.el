@@ -1,0 +1,35 @@
+{
+  "stage": 2,
+  "auditor_commit": "2c40f52c572a392bf33f0c6403bb2b59f3e6bc51",
+  "counts": {
+    "survived": 0,
+    "disproved": 3,
+    "vetoed": 0
+  },
+  "findings": [
+    {
+      "id": "S1",
+      "verdict": "disproved",
+      "source_lines": "46-58, 180-186",
+      "test_lines": "69-87, 248-267",
+      "reason": "The two Custom entries expose independent settings with different units and defaults (90 columns and 50 lines). Both predicates agree. ERT checks both widgets, reload through the legacy variable aliases and the two sides of the shape boundary. Lisp assignments can bypass Customize, so DWIM also needs its runtime check. Sharing three lines of metadata fixes no observed defect."
+    },
+    {
+      "id": "S2",
+      "verdict": "disproved",
+      "source_lines": "71-116, 142-151, 178-191",
+      "test_lines": "89-120, 128-185",
+      "reason": "Only a successful first choice repeats the same axis in DWIM. A fixed dimension can force a different axis at line 180. Both explicit commands also reach --split-into directly, so its capacity guard protects callers that bypass DWIM. Tests cover fallback, impossible layouts, minimum sizes, dividers, invalid counts and rollback. Recomputing the ten paired A/B ratios from 10wh.md gives a geometric mean of 0.993611x, a one-sided 95% lower bound of 0.980913x and a best pair of 1.024751x. None reaches 1.5x."
+    },
+    {
+      "id": "S3",
+      "verdict": "disproved",
+      "source_lines": "193-230, 271-280",
+      "test_lines": "29-67, 229-246",
+      "reason": "Both commands already share --navigation-count. Backward navigation defaults nil to one and rejects invalid values before negation. Forward navigation also accepts direct calls and must validate them. Delegation repeats an integer check but preserves dispatch through the public forward command, including any user advice. A private bypass could change that dispatch. Tests cover both legacy commands, signed prefixes, zero, invalid inputs and delivery of -2 to an override. No bug or qualifying speedup was shown."
+    }
+  ],
+  "tests_recommended_for_removal": [],
+  "victim_sleeps_found": 0,
+  "workflow_actions_lock_needed": false
+}
